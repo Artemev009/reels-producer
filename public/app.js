@@ -1,3 +1,6 @@
+import { installDemoApi } from "./demo-api.js";
+
+const demoMode = installDemoApi();
 const app = document.querySelector("#app");
 const toast = document.querySelector("#toast");
 let activeView = "home";
@@ -65,7 +68,12 @@ function updateAccountButton() {
   const status = document.querySelector("#account-status");
   const avatar = document.querySelector("#account-avatar");
   const mobileLabel = document.querySelector("#mobile-account-label");
-  if (!authState.enabled) {
+  if (demoMode) {
+    name.textContent = "Демо-режим";
+    status.textContent = "Изменения в этом браузере";
+    avatar.textContent = "Д";
+    mobileLabel.textContent = "Демо";
+  } else if (!authState.enabled) {
     name.textContent = "Локальный режим";
     status.textContent = "Защита включится на Render";
     avatar.textContent = "RF";
@@ -102,7 +110,7 @@ function hideLogin() {
 async function refreshSidebarStats() {
   try {
     const reels = await api("/api/reels?limit=200");
-    document.querySelector("#usage-count").textContent = `${reels.length} рилсов в PostgreSQL`;
+    document.querySelector("#usage-count").textContent = demoMode ? `${reels.length} примеров` : `${reels.length} рилсов в PostgreSQL`;
     document.querySelector("#usage-progress").style.width = `${Math.min(100, reels.length / 2)}%`;
   } catch {
     document.querySelector("#usage-count").textContent = "Статистика недоступна";
@@ -185,14 +193,14 @@ async function renderNiche() {
     failed: search?.error_message || "Поиск завершился с ошибкой."
   };
   app.innerHTML = `<section class="page">
-    ${pageHead("Поиск по нише", "Введите тему — соберём популярные Reels и авторов из поиска Instagram.")}
+    ${pageHead("Поиск по нише", demoMode ? "Посмотрите, как работает подбор на демонстрационных примерах." : "Введите тему — соберём популярные Reels и авторов из поиска Instagram.")}
     <form class="niche-search-form" id="niche-search-form">
       <label for="niche-input">Ваша ниша или тема</label>
       <div class="niche-search-row"><input id="niche-input" name="niche" maxlength="100" placeholder="Например: обучение нейросетям, интернет-магазин обуви" required ${active ? "disabled" : ""}><button class="button primary" type="submit" ${active ? "disabled" : ""}>${active ? "Ищем…" : "Найти Reels"}</button></div>
-      <small>Проверяем исходную тему и близкие формулировки через публичный поиск Instagram. До 9 роликов за поиск и до 3 поисков в сутки. Это пробный подбор, а не гарантия полного списка топ-авторов.</small>
+      <small>${demoMode ? "Демо-подбор использует примерные данные и не обращается к Instagram или Apify." : "Проверяем исходную тему и близкие формулировки через публичный поиск Instagram. До 9 роликов за поиск и до 3 поисков в сутки. Это пробный подбор, а не гарантия полного списка топ-авторов."}</small>
     </form>
-    ${search ? `<div class="niche-status ${search.status === "failed" ? "failed" : ""}" role="status">${escapeHtml(statusCopy[search.status] || "Поиск обработан")}</div>` : `<div class="niche-intro"><strong>С чего начнём?</strong><p>Задайте одну нишу — например, «маркетинг для малого бизнеса». Покажем ролики, которые Instagram считает популярными по этой теме. Позже можно будет расширить подбор и оценку авторов.</p></div>`}
-    ${reels.length ? `<div class="niche-result-head"><div><h2>Подборка по теме «${escapeHtml(search.niche)}»</h2><p>${reels.length} роликов · ${authors.size} авторов</p></div><button class="button" id="open-niche-competitors">Все авторы</button></div><div class="reel-grid niche-reel-grid">${reels.map((reel) => `<article class="reel-card niche-reel-card"><a class="reel-cover" href="${escapeHtml(reel.source_url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(reel.thumbnail_url || "/placeholder.svg")}" alt="Превью: ${escapeHtml(reel.title)}" loading="lazy" data-fallback><span class="duration">${duration(reel.duration_seconds)}</span></a><h2 class="reel-title">${escapeHtml(reel.title)}</h2><p class="handle"><a href="https://www.instagram.com/${encodeURIComponent(String(reel.instagram_handle || "").replace(/^@/, ""))}/" target="_blank" rel="noopener noreferrer">${escapeHtml(reel.instagram_handle || "Автор Instagram")}</a></p><p class="metrics"><span>▷ ${compact(reel.views_count)}</span><span>♡ ${compact(reel.likes_count)}</span><span class="match-score">Совпадение ${reel.relevance_score}%</span></p><p class="matched-terms">${reel.matched_terms?.length ? `В тексте: ${escapeHtml(reel.matched_terms.join(", "))}` : "Популярный ролик по теме поиска"}</p><a class="button niche-open-link" href="${escapeHtml(reel.source_url)}" target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a></article>`).join("")}</div>` : ""}
+    ${search ? `<div class="niche-status ${search.status === "failed" ? "failed" : ""}" role="status">${escapeHtml(statusCopy[search.status] || "Поиск обработан")}</div>` : `<div class="niche-intro"><strong>С чего начнём?</strong><p>${demoMode ? "Введите любую тему — покажем пример подборки из демонстрационных карточек. Результат не загружается из Instagram." : "Задайте одну нишу — например, «маркетинг для малого бизнеса». Покажем ролики, которые Instagram считает популярными по этой теме. Позже можно будет расширить подбор и оценку авторов."}</p></div>`}
+    ${reels.length ? `<div class="niche-result-head"><div><h2>Подборка по теме «${escapeHtml(search.niche)}»</h2><p>${reels.length} роликов · ${authors.size} авторов</p></div><button class="button" id="open-niche-competitors">Все авторы</button></div><div class="reel-grid niche-reel-grid">${reels.map((reel) => `<article class="reel-card niche-reel-card"><a class="reel-cover" href="${escapeHtml(reel.source_url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(reel.thumbnail_url || "/placeholder.svg")}" alt="Превью: ${escapeHtml(reel.title)}" loading="lazy" data-fallback><span class="duration">${duration(reel.duration_seconds)}</span></a><h2 class="reel-title">${escapeHtml(reel.title)}</h2><p class="handle"><a href="https://www.instagram.com/${encodeURIComponent(String(reel.instagram_handle || "").replace(/^@/, ""))}/" target="_blank" rel="noopener noreferrer">${escapeHtml(reel.instagram_handle || "Автор Instagram")}</a></p><p class="metrics"><span>▷ ${compact(reel.views_count)}</span><span>♡ ${compact(reel.likes_count)}</span><span class="match-score">Совпадение ${reel.relevance_score}%</span></p><p class="matched-terms">${reel.matched_terms?.length ? `В тексте: ${escapeHtml(reel.matched_terms.join(", "))}` : demoMode ? "Демонстрационный пример" : "Популярный ролик по теме поиска"}</p><a class="button niche-open-link" href="${escapeHtml(reel.source_url)}" target="_blank" rel="noopener noreferrer">Открыть оригинал ↗</a></article>`).join("")}</div>` : ""}
   </section>`;
   bindPageEvents();
   document.querySelector("#niche-search-form").addEventListener("submit", async (event) => {
@@ -218,7 +226,7 @@ async function renderNiche() {
 }
 
 function reelCard(reel) {
-  const mediaLabel = reel.media_status === "stored" ? "Сохранено" : reel.video_url ? "Видео" : "Оригинал";
+  const mediaLabel = demoMode ? "Пример" : reel.media_status === "stored" ? "Сохранено" : reel.video_url ? "Видео" : "Оригинал";
   return `<article class="reel-card" data-card-id="${reel.id}" data-source-url="${escapeHtml(reel.source_url)}">
     <div class="reel-cover interactive" data-remix="${reel.id}" role="button" tabindex="0" aria-label="Открыть ${escapeHtml(reel.title)}">
       <img src="${escapeHtml(reel.thumbnail_url)}" alt="Превью: ${escapeHtml(reel.title)}" loading="lazy" data-fallback><span class="media-pill ${escapeHtml(reel.media_status || "missing")}">${mediaLabel}</span><span class="duration">${duration(reel.duration_seconds)}</span>
@@ -237,7 +245,7 @@ async function renderHome(onlyFavorites = false) {
   ]);
   const reels = onlyFavorites ? favoriteReels : allReels;
   app.innerHTML = `<section class="page">
-    ${pageHead(onlyFavorites ? "Избранное" : "Главная", onlyFavorites ? "Сохранённые идеи для будущих сценариев" : "Все собранные рилс из аккаунтов конкурентов", `<button class="button primary" data-view="competitors">${icon("plus")}<span>Добавить конкурента</span></button>`)}
+    ${pageHead(onlyFavorites ? "Избранное" : "Главная", onlyFavorites ? "Сохранённые идеи для будущих сценариев" : demoMode ? "Примеры роликов и сценариев для знакомства с Reels Finder." : "Все собранные рилс из аккаунтов конкурентов", `<button class="button primary" data-view="competitors">${icon("plus")}<span>Добавить конкурента</span></button>`)}
     <div class="toolbar">
       <div class="tabs" role="tablist">
         <button class="tab ${activeTab === "all" ? "active" : ""}" data-tab="all">Все рилс <strong>${allReels.length}</strong></button>
@@ -315,13 +323,13 @@ async function renderCompetitors() {
   const mediaStatus = (status) => ({ stored: ["Сохранено", "success"], external: ["Временная ссылка", "info"], storing: ["Сохраняется", "active"], failed: ["Ошибка видео", "error"], missing: ["Только оригинал", "warning"] })[status] || ["Неизвестно", "muted"];
   const exportUrl = `/api/export/reels.csv${selectedCompetitor ? `?competitor_id=${selectedCompetitor.id}` : ""}`;
   app.innerHTML = `<section class="page">
-    ${pageHead("Конкуренты", "Добавляйте Instagram аккаунты и собирайте их последние рилс", `<div class="head-actions"><button class="button" id="download-backup">Резервная копия</button><a class="button" href="${exportUrl}" download>↓ Экспорт CSV</a></div>`)}
+    ${pageHead("Конкуренты", demoMode ? "Пример списка аккаунтов и их роликов." : "Добавляйте Instagram аккаунты и собирайте их последние рилс", `<div class="head-actions"><button class="button" id="download-backup">Резервная копия</button><a class="button" href="${exportUrl}" download>↓ Экспорт CSV</a></div>`)}
     <div class="overview-grid">
       <article><span>Конкуренты</span><strong>${competitors.length}</strong><small>из 10 на тестовом стенде</small></article>
       <article><span>Рилсы в базе</span><strong>${reels.length}</strong><small>${storedTotal} сохранено · ${temporaryTotal} временных</small></article>
       <article><span>Бесплатные импорты</span><strong>${hourlyRemaining}</strong><small>осталось в текущем часу</small></article>
     </div>
-    <form class="fetch-panel" id="competitor-form"><div class="url-field"><input class="url-input" name="instagram" placeholder="https://www.instagram.com/username" value="" aria-label="Ссылка на Instagram" required></div><button class="button primary" type="submit">Добавить и загрузить 20 рилс →</button></form>
+    <form class="fetch-panel" id="competitor-form"><div class="url-field"><input class="url-input" name="instagram" placeholder="https://www.instagram.com/username" value="" aria-label="Ссылка на Instagram" required></div><button class="button primary" type="submit">${demoMode ? "Добавить пример аккаунта →" : "Добавить и загрузить 20 рилс →"}</button></form>
     <div class="competitor-list">${competitors.length ? competitors.map((competitor) => {
       const [label, tone, detail] = statusInfo(competitor);
       const savedPercent = competitor.reels_count ? Math.round(Number(competitor.stored_media_count) / Number(competitor.reels_count) * 100) : 0;
@@ -417,14 +425,16 @@ async function renderRemix() {
   if (!selectedReelId) return setView("home");
   currentReel = await api(`/api/reels/${selectedReelId}`);
   const reel = currentReel;
-  const mediaNotice = reel.media_status === "stored" ? "" : reel.video_url
+  const mediaNotice = demoMode
+    ? `<div class="notice">В демо-версии доступны обложки и примерный разбор. Видеофайлы Instagram не загружаются.</div>`
+    : reel.media_status === "stored" ? "" : reel.video_url
     ? `<div class="notice notice-action"><span>Видео открывается по временной ссылке. Бесплатно можно закрепить до 5 выбранных роликов.</span><button class="button" id="cache-media">Закрепить видео</button></div>`
     : `<div class="notice">Видео ещё не импортировано. Можно открыть оригинал в Instagram или повторить синхронизацию.</div>`;
   app.innerHTML = `<section class="page">
     <div class="breadcrumb">Главная　›　Рилс　›　Remix</div>
     ${pageHead("Remix Reel", "Используйте структуру этого рилса и создайте свой уникальный сценарий")}
     <div class="remix-layout">
-      <div class="video-frame">${reel.video_url ? `<video controls playsinline poster="${escapeHtml(reel.thumbnail_url)}" src="${escapeHtml(reel.video_url)}">Ваш браузер не поддерживает видео.</video><div class="video-error" hidden><strong>Ссылка на видео устарела</strong><a class="button" href="${escapeHtml(reel.source_url)}" target="_blank" rel="noopener">Открыть оригинал</a></div>` : `<img src="${escapeHtml(reel.thumbnail_url)}" alt="${escapeHtml(reel.title)}" data-fallback><a class="play" href="${escapeHtml(reel.source_url)}" target="_blank" rel="noopener" aria-label="Открыть оригинал">${icon("play")}</a>`}</div>
+      <div class="video-frame">${reel.video_url ? `<video controls playsinline poster="${escapeHtml(reel.thumbnail_url)}" src="${escapeHtml(reel.video_url)}">Ваш браузер не поддерживает видео.</video><div class="video-error" hidden><strong>Ссылка на видео устарела</strong><a class="button" href="${escapeHtml(reel.source_url)}" target="_blank" rel="noopener">Открыть оригинал</a></div>` : `<img src="${escapeHtml(reel.thumbnail_url)}" alt="${escapeHtml(reel.title)}" data-fallback>${demoMode ? `<span class="demo-video-label">Пример обложки</span>` : `<a class="play" href="${escapeHtml(reel.source_url)}" target="_blank" rel="noopener" aria-label="Открыть оригинал">${icon("play")}</a>`}`}</div>
       <div>
         ${mediaNotice}
         <div class="remix-top"><div><h2>${escapeHtml(reel.title)}</h2><p>${escapeHtml(reel.instagram_handle || "")}　•　${compact(reel.views_count)} просмотров　•　${compact(reel.likes_count)} лайков</p></div><button class="more" id="favorite-reel" title="Избранное">${reel.is_favorite ? "★" : icon("star")}</button></div>
@@ -442,7 +452,7 @@ async function renderRemix() {
     const body = {};
     app.querySelectorAll(".segment-editor").forEach((field) => { body[field.name] = field.value; });
     currentReel = await api(`/api/reels/${reel.id}`, { method: "PATCH", body: JSON.stringify(body) });
-    editMode = false; showToast("Сценарий сохранён в PostgreSQL"); await renderRemix();
+    editMode = false; showToast(demoMode ? "Изменения сохранены в этом браузере" : "Сценарий сохранён в PostgreSQL"); await renderRemix();
   });
   document.querySelector("#copy-script")?.addEventListener("click", async () => {
     const value = `${reel.hook_text}\n\n${reel.script_text}\n\n${reel.cta_text}`;
@@ -486,7 +496,7 @@ async function renderRemix() {
 
 async function renderScripts() {
   const scripts = await api("/api/scripts");
-  app.innerHTML = `<section class="page">${pageHead("Мои сценарии", "Сохранённые в PostgreSQL сценарии", `<button class="button primary" id="new-script">${icon("plus")}<span>Новый сценарий</span></button>`)}
+  app.innerHTML = `<section class="page">${pageHead("Мои сценарии", demoMode ? "Черновики сохраняются только в этом браузере." : "Сохранённые в PostgreSQL сценарии", `<button class="button primary" id="new-script">${icon("plus")}<span>Новый сценарий</span></button>`)}
     <div class="scripts-grid">${scripts.length ? scripts.map((script) => `<article class="script-card" data-edit-script="${script.id}" role="button" tabindex="0">${script.thumbnail_url ? `<img class="script-thumb" src="${escapeHtml(script.thumbnail_url)}" alt="" data-fallback>` : `<div class="script-placeholder">${icon("file")}</div>`}<small>${escapeHtml(script.status)} · ${new Date(script.updated_at).toLocaleDateString("ru")}</small><h3>${escapeHtml(script.title)}</h3><p>${escapeHtml(script.hook_text || "Без хука")}</p><footer><span>${duration(script.duration_seconds)}</span><button class="delete-script" data-delete-script="${script.id}">Удалить</button></footer></article>`).join("") : `<div class="empty">Сохранённых сценариев пока нет.<br><br>Создайте пустой сценарий или выберите шаблон у любого Reel.</div>`}</div>
   </section>`;
   bindPageEvents();
@@ -510,7 +520,7 @@ async function renderScriptEditor() {
   const script = await api(`/api/scripts/${selectedScriptId}`);
   app.innerHTML = `<section class="page script-editor-page">
     <div class="breadcrumb">Мои сценарии　›　Редактор</div>
-    ${pageHead("Редактор сценария", "Изменения сохраняются в PostgreSQL")}
+    ${pageHead("Редактор сценария", demoMode ? "Изменения сохраняются только в этом браузере." : "Изменения сохраняются в PostgreSQL")}
     <form class="script-form" id="script-form">
       <label>Название<input name="title" value="${escapeHtml(script.title)}" maxlength="300" required></label>
       <label>Хук<textarea name="hook_text" rows="3" placeholder="Первые секунды, которые удержат внимание">${escapeHtml(script.hook_text)}</textarea></label>
@@ -545,7 +555,7 @@ document.addEventListener("click", (event) => { if (!event.target.closest("[data
 document.addEventListener("error", (event) => {
   if (!(event.target instanceof HTMLImageElement) || !event.target.matches("[data-fallback]")) return;
   event.target.removeAttribute("data-fallback");
-  event.target.src = "/placeholder.svg";
+  event.target.src = new URL("placeholder.svg", window.location.href).href;
   event.target.classList.add("image-fallback");
 }, true);
 
