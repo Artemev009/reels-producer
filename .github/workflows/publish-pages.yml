@@ -6,9 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: github-pages
@@ -16,21 +14,35 @@ concurrency:
 
 jobs:
   publish:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Get project files
         uses: actions/checkout@v6
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - name: Prepare static demo
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: public
-      - name: Publish demo link
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Publish public folder to Pages branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          site_dir="$(mktemp -d)"
+          cp -a public/. "$site_dir/"
+          touch "$site_dir/.nojekyll"
+
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch origin gh-pages:gh-pages
+            git checkout gh-pages
+          else
+            git checkout --orphan gh-pages
+            git clean -fd
+          fi
+
+          git rm -r -f --ignore-unmatch .
+          cp -a "$site_dir/." .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Pages files are already current"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish Pages demo from ${GITHUB_SHA}"
+          git push origin gh-pages
