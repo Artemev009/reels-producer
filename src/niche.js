@@ -23,6 +23,21 @@ function normalizeQuery(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
 }
 
+export function normalizeNicheInput(value) {
+  const raw = normalizeQuery(value);
+  if (!raw) return "";
+
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
+    if (!/(^|\.)instagram\.com$/i.test(url.hostname)) return raw;
+    const popularPath = url.pathname.match(/^\/popular\/([^/]+)\/?$/i);
+    if (!popularPath) return raw;
+    return decodeURIComponent(popularPath[1]).replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  } catch {
+    return raw;
+  }
+}
+
 function stem(value) {
   const word = value.toLocaleLowerCase("ru").replace(/ё/g, "е");
   const ending = RUSSIAN_ENDINGS.find((suffix) => word.length > suffix.length + 2 && word.endsWith(suffix));
@@ -39,7 +54,7 @@ function keywords(value) {
 }
 
 export function buildNicheSearchTerms(value) {
-  const raw = normalizeQuery(value);
+  const raw = normalizeNicheInput(value);
   if (!raw) return [];
 
   // Explicitly separated topics are usually user-provided alternatives; keep them ahead of generated synonyms.
@@ -124,7 +139,8 @@ export async function runNicheSearch(db, searchId, { env = process.env } = {}) {
   const search = found.rows[0];
   try {
     await db.query("UPDATE niche_searches SET status = 'running' WHERE id = $1", [searchId]);
-    const queries = buildNicheSearchTerms(search.search_term || search.niche);
+    const normalizedNiche = normalizeNicheInput(search.search_term || search.niche);
+    const queries = buildNicheSearchTerms(normalizedNiche);
     if (!queries.length) throw new Error("Не удалось подготовить поисковые фразы для этой ниши.");
 
     const actor = encodeURIComponent((env.APIFY_NICHE_ACTOR_ID || "apify/instagram-search-scraper").replace("/", "~"));
@@ -144,7 +160,8 @@ export async function runNicheSearch(db, searchId, { env = process.env } = {}) {
     await db.query("UPDATE niche_searches SET status = 'importing' WHERE id = $1", [searchId]);
     const response = await apifyRequest(`https://api.apify.com/v2/datasets/${encodeURIComponent(run.defaultDatasetId)}/items?clean=true&limit=${queries.length * limit}`, token);
     const items = Array.isArray(response) ? response : [];
-    const noItemsTerms = items.filter((item) => item.error === "no_items").map((item) => item.searchTerm || item.inputUrl || "запрос без результатов");
+    const noItemsTerms = items.filter((item) => item.error === "no_items")
+      .map((item) => normalizeNicheInput(item.searchTerm || item.inputUrl) || "запрос без результатов");
     let imported = 0;
     let eligible = 0;
     const seenReels = new Set();

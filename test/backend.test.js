@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { newDb } from "pg-mem";
 import { backfillMissingSegments, cacheReelMedia, normalizeApifyReel, recoverInterruptedSyncRuns } from "../src/apify.js";
-import { buildNicheSearchTerms, runNicheSearch } from "../src/niche.js";
+import { buildNicheSearchTerms, normalizeNicheInput, runNicheSearch } from "../src/niche.js";
 import { createApp } from "../src/app.js";
 import { createBackupSnapshot, restoreBackupSnapshot, restoreMediaAsset } from "../src/backup.js";
 
@@ -121,6 +121,13 @@ test("niche queries expand common categories and preserve explicitly separated t
   ]);
 });
 
+test("Instagram popular URLs are converted into readable niche search terms", () => {
+  const url = "https://www.instagram.com/popular/обучение-нейросетям";
+  assert.equal(normalizeNicheInput(url), "обучение нейросетям");
+  assert.deepEqual(buildNicheSearchTerms(url), ["обучение нейросетям", "нейросети", "ChatGPT"]);
+  assert.equal(normalizeNicheInput("https://example.com/popular/обучение-нейросетям"), "https://example.com/popular/обучение-нейросетям");
+});
+
 test("niche discovery imports matching reels and creators without a live Apify run", async () => {
   const memory = newDb({ noAstCoverageCheck: true });
   const schema = await readFile(new URL("../db/migrations/001_schema.sql", import.meta.url), "utf8");
@@ -128,14 +135,15 @@ test("niche discovery imports matching reels and creators without a live Apify r
   addCurrentReelColumns(memory);
   memory.public.none(await readFile(new URL("../db/migrations/005_niche_discovery.sql", import.meta.url), "utf8"));
   const pool = new (memory.adapters.createPg().Pool)();
-  const search = await pool.query("INSERT INTO niche_searches(niche, search_term) VALUES ($1,$1) RETURNING id", ["обучение нейросетям"]);
+  const nicheUrl = "https://www.instagram.com/popular/обучение-нейросетям";
+  const search = await pool.query("INSERT INTO niche_searches(niche, search_term) VALUES ($1,$1) RETURNING id", [nicheUrl]);
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
     if (options?.method === "POST") {
       const input = JSON.parse(options.body);
       assert.equal(input.searchType, "popular");
       assert.equal(input.searchLimit, 3);
-      assert.deepEqual(input.search.split(", "), buildNicheSearchTerms("обучение нейросетям"));
+      assert.deepEqual(input.search.split(", "), buildNicheSearchTerms(nicheUrl));
       return Response.json({ data: { id: "run-1", status: "SUCCEEDED", defaultDatasetId: "dataset-1" } });
     }
     if (String(url).includes("actor-runs")) return Response.json({ data: { id: "run-1", status: "SUCCEEDED", defaultDatasetId: "dataset-1" } });

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { cacheReelMedia, startApifySync } from "./apify.js";
 import { createAdminAuth } from "./auth.js";
 import { createBackupSnapshot, restoreBackupSnapshot, restoreMediaAsset } from "./backup.js";
-import { startNicheSearch } from "./niche.js";
+import { normalizeNicheInput, startNicheSearch } from "./niche.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const publicDirectory = path.join(root, "public");
@@ -311,7 +311,7 @@ export function createApp({ db, apifyImporter = startApifySync, mediaCacher = ca
 
   app.post("/api/niche-searches", async (request, response) => {
     if (!env.APIFY_API_TOKEN) return response.status(503).json({ error: "Apify не подключён" });
-    const niche = requiredText(request.body.niche, "Ниша", 100);
+    const niche = requiredText(normalizeNicheInput(request.body.niche), "Ниша", 100);
     const budget = positiveInteger(env.NICHE_DAILY_LIMIT, 3);
     const used = await db.query("SELECT COUNT(*)::INTEGER AS count FROM niche_searches WHERE started_at >= $1", [new Date(Date.now() - 24 * 60 * 60 * 1000)]);
     if (Number(used.rows[0].count) >= budget) throw limitError(`Бесплатный лимит: не более ${budget} поисков по нише в сутки`);
