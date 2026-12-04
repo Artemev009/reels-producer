@@ -1,6 +1,7 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { newDb } from "pg-mem";
 import { createApp } from "../src/app.js";
+import { createBackupSnapshot, restoreBackupSnapshot } from "../src/backup.js";
 
 const memory = newDb({ noAstCoverageCheck: true });
 const schema = await readFile(new URL("../db/migrations/001_schema.sql", import.meta.url), "utf8");
@@ -74,4 +75,42 @@ for (const [id, title, thumbnail, seconds, views, likes, favorite] of demoReels)
 }
 
 const port = Number(process.env.PORT || 3000);
-createApp({ db }).listen(port, "127.0.0.1", () => console.log(`Preview: http://127.0.0.1:${port}`));
+const backupDirectory = new URL("../backups/", import.meta.url);
+const backupFile = new URL("../backups/local-preview.json", import.meta.url);
+const temporaryBackupFile = new URL("../backups/local-preview.json.tmp", import.meta.url);
+
+try {
+  const saved = JSON.parse(await readFile(backupFile, "utf8"));
+  await restoreBackupSnapshot(db, saved);
+  console.log("Restored local preview data");
+} catch (error) {
+  if (error.code !== "ENOENT") console.error("Could not restore local preview data:", error.message);
+}
+
+let saveQueue = Promise.resolve();
+async function saveLocalSnapshot() {
+  saveQueue = saveQueue.then(async () => {
+    await mkdir(backupDirectory, { recursive: true });
+    const snapshot = await createBackupSnapshot(db);
+    await writeFile(temporaryBackupFile, JSON.stringify(snapshot), "utf8");
+    await rename(temporaryBackupFile, backupFile);
+  }).catch((error) => console.error("Could not save local preview data:", error.message));
+  return saveQueue;
+}
+
+const saveTimer = setInterval(saveLocalSnapshot, 3000);
+saveTimer.unref();
+const server = createApp({ db }).listen(port, "127.0.0.1", () => console.log(`Preview: http://127.0.0.1:${port}`));
+
+async function shutdown(signal) {
+  clearInterval(saveTimer);
+  server.close(async () => {
+    await saveLocalSnapshot();
+    await db.end();
+    console.log(`${signal}: local preview data saved`);
+    process.exit(0);
+  });
+}
+
+process.once("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));

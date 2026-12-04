@@ -365,6 +365,7 @@ test("owner password protects mutations while reads stay public", async () => {
   const schema = await readFile(new URL("../db/migrations/001_schema.sql", import.meta.url), "utf8");
   memory.public.none(schema);
   addCurrentReelColumns(memory);
+  memory.public.none(await readFile(new URL("../db/migrations/005_niche_discovery.sql", import.meta.url), "utf8"));
   const adapter = memory.adapters.createPg();
   const pool = new adapter.Pool();
   const server = createApp({
@@ -477,6 +478,7 @@ test("backup restores relational data and media into a fresh database state", as
   const schema = await readFile(new URL("../db/migrations/001_schema.sql", import.meta.url), "utf8");
   memory.public.none(schema);
   addCurrentReelColumns(memory);
+  memory.public.none(await readFile(new URL("../db/migrations/005_niche_discovery.sql", import.meta.url), "utf8"));
   const adapter = memory.adapters.createPg();
   const pool = new adapter.Pool();
   const competitor = await pool.query(
@@ -488,13 +490,30 @@ test("backup restores relational data and media into a fresh database state", as
        'https://cdn.example/thumb.jpg', 'Backup reel', 'external') RETURNING id`,
     [competitor.rows[0].id]
   );
+  await pool.query("UPDATE reels SET hashtags = '[\"backup\"]'::jsonb, mentions = '[\"creator\"]'::jsonb, audio = '{\"song_name\":\"Original audio\"}'::jsonb WHERE id = $1", [reel.rows[0].id]);
   await pool.query("INSERT INTO scripts(reel_id, title) VALUES ($1, 'Backup script')", [reel.rows[0].id]);
   await pool.query("INSERT INTO sync_runs(competitor_id, status) VALUES ($1, 'running')", [competitor.rows[0].id]);
+  const nicheSearch = await pool.query(
+    "INSERT INTO niche_searches(niche, search_term, status, imported_count) VALUES ('нейросети', 'нейросети', 'succeeded', 1) RETURNING id"
+  );
+  await pool.query(
+    "INSERT INTO niche_search_reels(search_id, reel_id, relevance_score, matched_terms) VALUES ($1,$2,90,'[\"нейросети\"]'::jsonb)",
+    [nicheSearch.rows[0].id, reel.rows[0].id]
+  );
   const snapshot = await createBackupSnapshot(pool);
   assert.equal(snapshot.data.reels.length, 1);
+  assert.equal(snapshot.data.niche_searches.length, 1);
+  assert.equal(snapshot.data.niche_search_reels.length, 1);
   const restored = await restoreBackupSnapshot(pool, snapshot);
   assert.equal(restored.reels, 1);
   assert.equal(restored.scripts, 1);
+  assert.equal(Object.keys(restored.nicheSearchIds).length, 1);
+  const restoredNicheReels = await pool.query("SELECT * FROM niche_search_reels");
+  assert.equal(restoredNicheReels.rowCount, 1);
+  const restoredJson = await pool.query("SELECT hashtags, mentions, audio FROM reels WHERE id = $1", [restored.reelIds[String(reel.rows[0].id)]]);
+  assert.deepEqual(restoredJson.rows[0].hashtags, ["backup"]);
+  assert.deepEqual(restoredJson.rows[0].mentions, ["creator"]);
+  assert.equal(restoredJson.rows[0].audio.song_name, "Original audio");
   const newReelId = restored.reelIds[String(reel.rows[0].id)];
   const interrupted = await pool.query("SELECT status FROM sync_runs");
   assert.equal(interrupted.rows[0].status, "failed");
